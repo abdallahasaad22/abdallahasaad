@@ -554,9 +554,10 @@
   }
 
   /* Mobile lightbox for the fan screens: on a phone the fanned
-     screens are too small to read, so tapping one (<=860px, where
-     the pair stacks) opens it here near-fullscreen instead of
-     shuffling the fan — desktop click-to-front is untouched.
+     screens are too small to read, so at <=860px (where the pair
+     stacks) a first tap brings a screen to the front like desktop
+     and a second tap on that front screen opens it here
+     near-fullscreen — desktop click-to-front is untouched.
      The frame keeps the tapped screen's pastel mat; the image is
      as large as the viewport allows in both dimensions. Swipe or
      the arrows move between the five screens; tap, the X, or Esc
@@ -1680,7 +1681,7 @@
   </div>
 </main>
 
-<!-- Enlarged OurBride fan screen (mobile tap-to-enlarge) -->
+<!-- Enlarged OurBride fan screen (mobile: second tap on the front screen) -->
 <div class="fan-lb" id="fanLb" role="dialog" aria-modal="true"
      aria-label="OurBride screen enlarged" aria-hidden="true">
   <button class="fan-lb-btn fan-lb-close" id="fanLbClose" type="button" aria-label="Close enlarged screen">
@@ -1999,17 +2000,23 @@
       s.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
+  function bringToFront(scr) {
+    var order = [scr].concat(fanDefault.filter(function (s) { return s !== scr; }));
+    setFan(order, scr);
+  }
   function activateScreen(scr) {
     if (scr.classList.contains('active')) {
       setFan(fanDefault, null);
     } else {
-      var order = [scr].concat(fanDefault.filter(function (s) { return s !== scr; }));
-      setFan(order, scr);
+      bringToFront(scr);
     }
   }
   /* On mobile (the stacked layout, <=860px) the fanned screens are
-     too small to read, so tapping one opens it enlarged in a
-     lightbox instead of shuffling the fan; desktop keeps the
+     too small to read, so the zoom waits for a second tap: the
+     first tap brings a screen to the front and straightens it
+     (like desktop), and tapping that same front screen again
+     opens it enlarged in a lightbox. Tapping a different screen
+     just switches which one is in front. Desktop keeps the
      click-to-front / second-click-reset behavior above. */
   var mobileFan = window.matchMedia('(max-width: 860px)');
   var lb = document.getElementById('fanLb');
@@ -2034,6 +2041,10 @@
     lbCount.textContent = (lbIndex + 1) + ' / ' + fanDefault.length;
     lbFig.style.setProperty('--mat',
       window.getComputedStyle(scr).getPropertyValue('--mat'));
+    /* Keep the fan behind the lightbox in step with the screen
+       being viewed, so closing returns to it still in front. */
+    bringToFront(scr);
+    lbReturnFocus = scr;
     if (dir) {
       lbFig.classList.remove('lb-next', 'lb-prev');
       void lbFig.offsetWidth; /* restart the slide-in */
@@ -2100,16 +2111,19 @@
     }
   });
 
+  function tapScreen(scr) {
+    if (!mobileFan.matches) { activateScreen(scr); return; }
+    /* Mobile: first tap fronts the screen, second tap on that
+       same front (active) screen zooms it. */
+    if (scr.classList.contains('active')) lbOpen(scr);
+    else bringToFront(scr);
+  }
   fanScreens.forEach(function (scr) {
-    scr.addEventListener('click', function () {
-      if (mobileFan.matches) lbOpen(scr);
-      else activateScreen(scr);
-    });
+    scr.addEventListener('click', function () { tapScreen(scr); });
     scr.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
         ev.preventDefault();
-        if (mobileFan.matches) lbOpen(scr);
-        else activateScreen(scr);
+        tapScreen(scr);
       }
     });
   });
