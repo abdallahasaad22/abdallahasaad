@@ -948,8 +948,19 @@
   @media (max-width:860px){
     .tools-panel{min-height:320px}
   }
+  /* Phone: the card is full-width and stacked, so it no longer
+     needs the labels card's height — icons grow a touch
+     (11.2cqw → 13.4cqw of the panel's content box, tighter row
+     gap so a magnified row still fits the card) and the card
+     shrinks to hug the two rows, keeping just enough headroom
+     for the name tag, the magnification, and the click bounce.
+     Height tracks the icon size (≈4.3× it) so narrower phones
+     shrink further. */
   @media (max-width:640px){
-    .tools-panel{min-height:276px}
+    .tools-panel{min-height:min(268px,calc(52vw - 1px))}
+    .dock{gap:26px;padding-top:8px}
+    .dock-row{gap:3px}
+    .tool-icon{width:min(64px,13.4cqw)}
   }
   @media (prefers-reduced-motion: reduce){
     .tool-name-tag{transition:none}
@@ -1017,7 +1028,11 @@
     .contact-actions{max-width:calc(100% - 150px)}
   }
   @media (max-width:640px){
-    .contact > .contact-figure{height:520px;top:22px;right:-48px}
+    /* Phone: the stacked copy makes the white card tall, so the
+       figure anchors to the bottom edge instead of the top —
+       feet at the card's foot however tall it grows, soles
+       clipped a touch by the edge as on desktop. */
+    .contact > .contact-figure{height:520px;top:auto;bottom:-8px;right:-48px}
     .contact h2,.contact p{max-width:calc(100% - 104px)}
     .contact-actions{max-width:calc(100% - 104px)}
   }
@@ -2481,8 +2496,11 @@
       dockLeft = dock.offsetLeft; dockTop = dock.offsetTop;
       stageW = stage.clientWidth;
       /* smaller icons (phone) magnify a little less so a row
-         never pushes past the card's clipped edge */
-      maxScale = iconW < 48 ? 1.32 : 1.42;
+         never pushes past the card's clipped edge; the larger
+         phone icons (wide phones, where the row nearly fills
+         the full-width card) stay gentler than desktop too */
+      maxScale = iconW < 48 ? 1.32 :
+        (window.innerWidth <= 640 ? 1.34 : 1.42);
     }
     measure();
     window.addEventListener('resize', function () { measure(); kick(); });
