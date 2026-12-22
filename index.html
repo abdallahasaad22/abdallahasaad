@@ -134,6 +134,102 @@
   }
   .logo-fly svg{width:100%;height:auto;display:block}
 
+  /* ---------- loading screen: the logo itself, breathing ----------
+     On entry the same single logo sits centered over an opaque
+     blueprint overlay, gently pulsing while the font and markup
+     settle. When ready (min ~800ms so the pulse is seen, hard cap
+     3.5s in the head script so it can never stick) the logo FLIPs
+     from wherever the pulse left it into its large hero spot, the
+     overlay fades into the identical blueprint behind it, and the
+     greeting lines rise in behind it. No second logo copy, no
+     spinner, no text. The state classes live on <html> and are set
+     by a tiny head script before first paint; without JS the class
+     never appears, the overlay stays hidden, and the page is
+     exactly as before. Scroll is locked until the morph lands,
+     then freed while the last greeting lines finish revealing. */
+  .loader{
+    position:fixed;inset:0;z-index:55;pointer-events:none;
+    opacity:0;visibility:hidden;
+    transition:opacity .65s ease .08s,visibility 0s linear .85s;
+    background:
+      radial-gradient(1100px 720px at 18% -10%, #24427e 0%, rgba(36,66,126,0) 58%),
+      radial-gradient(900px 640px at 105% 30%, #1a3468 0%, rgba(26,52,104,0) 55%),
+      linear-gradient(160deg,#16294f 0%, var(--bg) 42%, var(--bg-deep) 100%);
+  }
+  .loader::before{ /* same drafting grid as the page blueprint */
+    content:"";position:absolute;inset:0;
+    background-image:
+      linear-gradient(rgba(178,199,240,.075) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(178,199,240,.075) 1px,transparent 1px),
+      linear-gradient(rgba(178,199,240,.045) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(178,199,240,.045) 1px,transparent 1px);
+    background-size:140px 140px,140px 140px,28px 28px,28px 28px;
+    background-position:center top;
+  }
+  .loader::after{
+    content:"";position:absolute;inset:0;
+    background:radial-gradient(120% 90% at 50% 42%,transparent 55%,rgba(6,13,28,.38) 100%);
+  }
+  html.is-loading .loader{opacity:1;visibility:visible;pointer-events:auto;transition:none}
+  html.is-loading,html.loader-exit{scrollbar-gutter:stable}
+  html.is-loading,html.is-loading body,
+  html.loader-exit:not(.loader-free),html.loader-exit:not(.loader-free) body{
+    overflow:hidden;overscroll-behavior:none;
+  }
+  html.is-loading .logo-fly{
+    left:50%;top:50%;pointer-events:none;
+    transform:translate(-50%,-50%) scale(1.06);
+    animation:loader-pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes loader-pulse{
+    0%,100%{transform:translate(-50%,-50%) scale(1.06)}
+    50%{transform:translate(-50%,-50%) scale(1.16)}
+  }
+  html.loader-exit .logo-fly{
+    pointer-events:none;
+    transition:transform .85s cubic-bezier(.22,1,.36,1);
+  }
+  /* Morph landed: scroll frees and the logo's transition drops, so
+     the scroll-linked travel that follows is never lagged by it. */
+  html.loader-exit.loader-free .logo-fly{transition:none}
+  /* Greeting waits under the overlay, then rises in line by line
+     as the logo settles above it. */
+  html.is-loading .hero-copy .hello,html.is-loading .hero-copy h1,
+  html.is-loading .hero-role,html.is-loading .hero-intro,
+  html.is-loading .hero-cta,html.is-loading .hero-bottom{
+    opacity:0;transform:translateY(16px);
+  }
+  html.loader-exit .hero-copy .hello,html.loader-exit .hero-copy h1,
+  html.loader-exit .hero-role,html.loader-exit .hero-intro,
+  html.loader-exit .hero-cta,html.loader-exit .hero-bottom{
+    opacity:1;transform:none;
+    transition:opacity .6s ease,transform .6s cubic-bezier(.22,1,.36,1);
+  }
+  html.loader-exit .hero-copy .hello{transition-delay:.10s}
+  html.loader-exit .hero-copy h1{transition-delay:.16s}
+  html.loader-exit .hero-role{transition-delay:.24s}
+  html.loader-exit .hero-intro{transition-delay:.32s}
+  html.loader-exit .hero-cta{transition-delay:.40s}
+  html.loader-exit .hero-bottom{transition-delay:.48s}
+  @media (prefers-reduced-motion: reduce){
+    /* No pulse, no morph, no rise: the logo waits in its hero spot
+       and the overlay simply fades off it. */
+    html.is-loading .logo-fly{
+      left:0;top:0;
+      transform:translate(-50%,-50%) translate(50vw,calc(var(--logo-top) + var(--logo-w) * 480 / 381 / 2));
+    }
+    .loader{transition:opacity .35s ease,visibility 0s linear .45s}
+    html.loader-exit .logo-fly{transition:none}
+    html.is-loading .hero-copy .hello,html.is-loading .hero-copy h1,
+    html.is-loading .hero-role,html.is-loading .hero-intro,
+    html.is-loading .hero-cta,html.is-loading .hero-bottom{transform:none}
+    html.loader-exit .hero-copy .hello,html.loader-exit .hero-copy h1,
+    html.loader-exit .hero-role,html.loader-exit .hero-intro,
+    html.loader-exit .hero-cta,html.loader-exit .hero-bottom{
+      transition:opacity .35s ease;transition-delay:0s;
+    }
+  }
+
   /* ---------- header (forms as the logo arrives) ---------- */
   .site-header{
     --hp:0; /* header reveal progress, set by JS on this element only */
@@ -1201,8 +1297,73 @@
     .labels-stage{transition:none}
   }
 </style>
+<script>
+  /* Loading screen gate, before first paint: flag the document so
+     the overlay + centered pulsing logo are the first thing seen,
+     and arm the hard cap — whatever happens below (slow parse,
+     hung font, broken script), the loader dismisses itself by
+     3.5s. The hero script calls __exitLoader earlier, once the
+     font and markup are ready and the pulse has had its moment.
+     Deep links to a section skip the loader entirely. */
+  (function () {
+    var root = document.documentElement;
+    var hash = window.location.hash;
+    if (hash && hash !== '#top') return;
+    root.classList.add('is-loading');
+    root.setAttribute('aria-busy', 'true');
+    window.__loaderStart = performance.now();
+    var exited = false;
+    window.__exitLoader = function (target) {
+      if (exited) return;
+      exited = true;
+      var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var logo = document.getElementById('logoFly');
+      if (!reduced && logo) {
+        /* FLIP: freeze the logo exactly where the pulse left it,
+           then let the exit transition carry it to its hero spot
+           (or wherever the scroll position says it belongs). */
+        var rect = logo.getBoundingClientRect();
+        var scale = logo.offsetWidth ? rect.width / logo.offsetWidth : 1.1;
+        var cx = rect.left + rect.width / 2;
+        var cy = rect.top + rect.height / 2;
+        if (!target) {
+          if (window.scrollY > 4) {
+            target = { x: cx, y: cy, scale: scale }; /* fade in place; the page script repositions */
+          } else {
+            var vw = window.innerWidth;
+            var w = Math.min(148, Math.max(112, vw * 0.15));
+            target = { x: vw / 2, y: (vw <= 640 ? 34 : 48) + w * 480 / 381 / 2, scale: 1 };
+          }
+        }
+        logo.style.transition = 'none';
+        logo.style.transform = 'translate(-50%,-50%) translate3d(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px,0) scale(' + scale.toFixed(4) + ')';
+        root.classList.remove('is-loading');
+        root.classList.add('loader-exit');
+        void logo.offsetWidth;
+        logo.style.transition = '';
+        void logo.offsetWidth;
+        logo.style.transform = 'translate(-50%,-50%) translate3d(' + target.x.toFixed(1) + 'px,' + target.y.toFixed(1) + 'px,0) scale(' + (target.scale == null ? 1 : target.scale).toFixed(4) + ')';
+      } else {
+        root.classList.remove('is-loading');
+        root.classList.add('loader-exit');
+      }
+      root.removeAttribute('aria-busy');
+      /* Morph landed (~.85s): free the scroll. Reveal finished
+         (~1.4s): drop the state classes and the overlay itself. */
+      window.setTimeout(function () { root.classList.add('loader-free'); }, reduced ? 380 : 900);
+      window.setTimeout(function () {
+        root.classList.remove('loader-exit', 'loader-free');
+        var el = document.querySelector('.loader');
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+        if (window.__loaderSettled) window.__loaderSettled();
+      }, reduced ? 520 : 1500);
+    };
+    window.setTimeout(function () { window.__exitLoader(); }, 3500);
+  })();
+</script>
 <noscript>
 <style>
+  .loader{display:none}
   .site-header{--hp:1;pointer-events:auto;background:rgba(13,29,61,.94)}
   .header-in{visibility:visible}
   .logo-fly{position:absolute;left:50%;top:calc(var(--logo-top) + var(--logo-w) * 480 / 381 / 2);transform:translate(-50%,-50%)}
@@ -1212,6 +1373,11 @@
 </noscript>
 </head>
 <body id="top">
+
+<!-- Loading overlay: opaque blueprint under the pulsing logo,
+     fades away as the logo settles into the hero. Removed from
+     the DOM once it has faded; hidden entirely without JS. -->
+<div class="loader" aria-hidden="true"></div>
 
 <div class="blueprint" aria-hidden="true">
   <div class="ruler left"></div>
@@ -1397,6 +1563,52 @@
   }
   if (reduced.addEventListener) reduced.addEventListener('change', update);
   update();
+
+  /* ---- Loading screen exit ----
+     Ready means the hero can render as designed: the webfont in
+     and the markup parsed (DOMContentLoaded — below-fold images
+     are lazy and never waited on). The pulse gets at least 800ms
+     even on a fast load; the head script's 3.5s cap covers every
+     slower path. The morph target is the logo's exact spot for
+     the current scroll position, so a restored scroll still lands
+     it in the header instead of the hero. */
+  window.__loaderSettled = function () { invalidateMetrics(); update(); };
+  if (document.documentElement.classList.contains('is-loading') && window.__exitLoader) {
+    var loaderStart = window.__loaderStart || performance.now();
+    var fontsReady;
+    try {
+      fontsReady = (document.fonts && document.fonts.load)
+        ? Promise.all([
+            document.fonts.load('400 32px "Bricolage Grotesque"'),
+            document.fonts.load('800 32px "Bricolage Grotesque"')
+          ]).catch(function () {})
+        : Promise.resolve();
+    } catch (e) { fontsReady = Promise.resolve(); }
+    var domReady = document.readyState === 'loading'
+      ? new Promise(function (resolve) {
+          document.addEventListener('DOMContentLoaded', resolve, { once: true });
+        })
+      : Promise.resolve();
+    Promise.all([fontsReady, domReady]).then(function () {
+      var wait = Math.max(0, 800 - (performance.now() - loaderStart));
+      window.setTimeout(function () {
+        invalidateMetrics();
+        var m = metrics();
+        var target;
+        if (window.scrollY <= 4) {
+          target = { x: m.startX, y: m.startY, scale: 1 };
+        } else {
+          var e = easeOut(clamp01(window.scrollY / m.travel));
+          target = {
+            x: lerp(m.startX, m.endX, e),
+            y: lerp(m.startY, m.endY, e),
+            scale: lerp(1, m.endScale, e)
+          };
+        }
+        window.__exitLoader(target);
+      }, wait);
+    });
+  }
 
   /* ---- Logo eyes follow the cursor while the logo is large ----
      The eyes are holes cut in the white face path (the two ellipse
