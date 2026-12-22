@@ -1159,7 +1159,8 @@
     .hero-bottom{margin-top:34px}
     .work-grid{grid-template-columns:1fr;max-width:560px}
     .project{min-height:0}
-    .hero-role{font-size:11px;letter-spacing:.15em;line-height:2;max-width:320px;margin-left:auto;margin-right:auto}
+    .hero-role{font-size:10.5px;letter-spacing:.13em;line-height:1.9;max-width:340px;margin-left:auto;margin-right:auto}
+    .hero-role .role-seg{white-space:nowrap}
     section{padding:64px 0 6px}
     .stats{grid-template-columns:1fr 1fr}
     .stat{border-bottom:1px solid var(--line)}
@@ -1241,7 +1242,7 @@
     <div class="hero-copy" id="heroCopy">
       <span class="hello">Hello!</span>
       <h1>This is <strong>Abdallah Asaad</strong></h1>
-      <p class="hero-role">Product Designer · UI/UX Instructor · AI-Driven Design</p>
+      <p class="hero-role"><span class="role-seg">Product Designer</span> · <span class="role-seg">UI/UX Instructor</span> · <span class="role-seg">AI-Driven Design</span></p>
       <div class="hero-intro">
         <p>I design digital products that balance user needs with business goals. With experience across mobile apps, web platforms, landing pages, and SaaS products, I focus on creating intuitive experiences backed by research, strategy, and thoughtful design decisions.</p>
       </div>
@@ -1254,6 +1255,223 @@
     <a class="scroll-cue" href="#work">Scroll<span class="stem" aria-hidden="true"></span></a>
    </div>
   </div>
+
+  <!-- Logo choreography runs here, immediately after the hero, not in
+       the end-of-body script: on a slow mobile load the rest of the page
+       (work cards, images) can still be parsing while the user starts
+       scrolling, and a fixed logo with no script moving it yet would sit
+       large and centered while the hero text slides underneath it. -->
+<script>
+  /* ---- Scroll-linked logo: hero center -> header top-left ----
+     One logo element throughout. The greeting block and the bottom row
+     are plain hero content: fully opaque, scrolling away naturally with
+     the page — this script never touches them. The hero is a compact
+     capped height, so My Work follows right after the bottom row with
+     no empty stretch. Only transform/opacity on two small layers change
+     per frame — no root CSS variables and no
+     fixed-attachment background to repaint. */
+  var logo = document.getElementById('logoFly');
+  var header = document.getElementById('siteHeader');
+  var hero = document.getElementById('hero');
+  var heroDecor = document.getElementById('heroDecor');
+  var heroCopy = document.getElementById('heroCopy');
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  /* Ease-out, front-loaded: the logo rises and shrinks faster than the
+     greeting scrolls up beneath it, so the two never overlap — the gap
+     between the logo's bottom edge and "Hello!" only grows. */
+  function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+  /* Cached: update() runs on every scroll frame and heroCopy.offsetTop
+     would force a layout each time. The geometry only changes with
+     viewport width or the webfont landing, so invalidate on those. */
+  var metricsCache = null;
+  function metrics() {
+    if (metricsCache) return metricsCache;
+    var vw = window.innerWidth;
+    var startW = Math.min(148, Math.max(112, vw * 0.15));
+    var wrapLeft = Math.max(vw <= 640 ? 18 : 22, (vw - 1180) / 2 + 22);
+    /* Anchored to the greeting itself: the logo's bottom edge sits a
+       clear gap above "Hello!" at every width, whatever height the
+       intro text wraps to. */
+    var startY = heroCopy.offsetTop - (vw <= 640 ? 20 : 26) - startW * 480 / 381 / 2;
+    metricsCache = {
+      vw: vw,
+      startX: vw / 2,
+      startY: startY,
+      endX: wrapLeft + 21,          /* center of the 42px header logo */
+      endY: 36,                     /* center of the 72px header */
+      endScale: 42 / startW,
+      /* Retimed for the taller hero and higher logo: the front-loaded
+         ease settles the logo into the header quickly enough that its
+         bottom edge always rises faster than the greeting scrolls up
+         beneath it — the gap only grows, they never overlap.
+         Phones get a much shorter travel: the wrapped subtitle/intro
+         make the hero taller and the greeting reaches the still-large
+         logo sooner, so on mobile the logo must be fully settled —
+         and the header fully opaque — before "Hello!" even reaches
+         the header's bottom edge. At 118px of scroll the greeting is
+         still ~14px clear of the settled logo at every phone width. */
+      travel: vw <= 640 ? 118 : Math.min(300, Math.max(215, startY * 1.9))
+    };
+    return metricsCache;
+  }
+  function invalidateMetrics() { metricsCache = null; }
+
+  function place(x, y, scale) {
+    logo.style.transform =
+      'translate(-50%,-50%) translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + scale.toFixed(4) + ')';
+  }
+
+  function update() {
+    var m = metrics();
+    var p = clamp01(window.scrollY / m.travel);
+
+    /* Greeting + bottom row: untouched — they scroll with the page at
+       full opacity. Only the drafting frame fades as it scrolls away. */
+    var decorFade = clamp01(p / 0.55);
+    heroDecor.style.opacity = (1 - decorFade).toFixed(3);
+    heroDecor.style.visibility = decorFade >= 1 ? 'hidden' : 'visible';
+
+    if (reduced.matches) {
+      /* No travel: the same logo scrolls up with the hero (keeping its
+         gap above the greeting), then swaps straight into the header
+         once its center reaches the header row. */
+      var settled = window.scrollY >= Math.max(120, m.startY - m.endY);
+      if (settled) place(m.endX, m.endY, m.endScale);
+      else place(m.startX, m.startY - window.scrollY, 1);
+      header.style.setProperty('--hp', settled ? 1 : 0);
+      header.classList.toggle('interactive', settled);
+      header.classList.toggle('shown', settled);
+      return;
+    }
+
+    var e = easeOut(p);
+    place(lerp(m.startX, m.endX, e), lerp(m.startY, m.endY, e), lerp(1, m.endScale, e));
+
+    /* Nav/CTA arrive as the (front-loaded) logo nears home, keyed to the
+       eased progress so they form with it — logo, nav and CTA fully
+       opaque together, aligned in the same header row. */
+    var hp = clamp01((e - 0.82) / 0.18);
+    hp = 1 - (1 - hp) * (1 - hp);
+    header.style.setProperty('--hp', hp.toFixed(4));
+    header.classList.toggle('interactive', p > 0.92);
+    header.classList.toggle('shown', hp > 0.02);
+  }
+
+  var ticking = false;
+  function requestUpdate() {
+    if (!ticking) {
+      ticking = true;
+      window.requestAnimationFrame(function () { ticking = false; update(); });
+    }
+  }
+  window.addEventListener('scroll', requestUpdate, { passive: true });
+  window.addEventListener('resize', function () { invalidateMetrics(); requestUpdate(); });
+  window.addEventListener('load', function () { invalidateMetrics(); requestUpdate(); });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function () { invalidateMetrics(); requestUpdate(); });
+  }
+  if (reduced.addEventListener) reduced.addEventListener('change', update);
+  update();
+
+  /* ---- Logo eyes follow the cursor while the logo is large ----
+     The eyes are holes cut in the white face path (the two ellipse
+     subpaths below), so glancing means regenerating those subpaths
+     offset toward the cursor — the blueprint keeps showing through
+     them exactly as drawn. Tracking fades out over the first stretch
+     of scroll so the eyes are centered well before the logo reaches
+     the header, resumes back at the top, and never runs for touch
+     pointers or reduced motion. */
+  (function () {
+    var face = document.getElementById('logoFacePath');
+    if (!face || !window.matchMedia('(pointer: fine)').matches) return;
+    var EYE_L = 'M190.538 260.37C181.478 260.37 174.138 251.618 174.138 240.82C174.138 230.022 181.478 221.27 190.538 221.27C199.599 221.27 206.943 230.022 206.943 240.82C206.943 251.618 199.599 260.37 190.538 260.37Z';
+    var EYE_R = 'M316.899 264.045C308.64 264.045 301.944 255.878 301.944 245.805C301.944 235.732 308.64 227.566 316.899 227.566C325.158 227.566 331.86 235.732 331.86 245.805C331.86 255.878 325.163 264.045 316.899 264.045Z';
+    var base = face.getAttribute('d');
+    if (base.indexOf(EYE_L) < 0 || base.indexOf(EYE_R) < 0) return; /* artwork changed: leave the eyes as drawn */
+    base = base.replace(EYE_L, '').replace(EYE_R, '');
+
+    var K = 0.5523; /* cubic circle approximation, matching the drawing */
+    function eye(cx, cy, rx, ry) {
+      var kx = rx * K, ky = ry * K;
+      function n(v) { return v.toFixed(2); }
+      return 'M' + n(cx) + ' ' + n(cy + ry) +
+        'C' + n(cx - kx) + ' ' + n(cy + ry) + ' ' + n(cx - rx) + ' ' + n(cy + ky) + ' ' + n(cx - rx) + ' ' + n(cy) +
+        'C' + n(cx - rx) + ' ' + n(cy - ky) + ' ' + n(cx - kx) + ' ' + n(cy - ry) + ' ' + n(cx) + ' ' + n(cy - ry) +
+        'C' + n(cx + kx) + ' ' + n(cy - ry) + ' ' + n(cx + rx) + ' ' + n(cy - ky) + ' ' + n(cx + rx) + ' ' + n(cy) +
+        'C' + n(cx + rx) + ' ' + n(cy + ky) + ' ' + n(cx + kx) + ' ' + n(cy + ry) + ' ' + n(cx) + ' ' + n(cy + ry) + 'Z';
+    }
+    var drawnX = null, drawnY = null;
+    function draw(ox, oy) {
+      if (drawnX !== null && Math.abs(ox - drawnX) < 0.001 && Math.abs(oy - drawnY) < 0.001) return;
+      drawnX = ox; drawnY = oy;
+      face.setAttribute('d', base +
+        eye(190.538 + ox, 240.82 + oy, 16.4, 19.55) +
+        eye(316.899 + ox, 245.805 + oy, 14.958, 18.24));
+    }
+
+    var mouse = null;         /* last cursor position, viewport px */
+    var cur = { x: 0, y: 0 }; /* current eye offset, logo units */
+    var raf = 0, lastT = 0;
+
+    function target() {
+      if (!mouse || reduced.matches) return { x: 0, y: 0 };
+      var p = clamp01(window.scrollY / metrics().travel);
+      var strength = 1 - clamp01(p / 0.4);
+      strength = strength * strength * (3 - 2 * strength); /* smoothstep */
+      if (strength <= 0) return { x: 0, y: 0 };
+      var r = logo.getBoundingClientRect();
+      var dx = mouse.x - (r.left + r.width / 2);
+      var dy = mouse.y - (r.top + r.height / 2);
+      var dist = Math.hypot(dx, dy);
+      if (dist < 1) return { x: 0, y: 0 };
+      /* Saturating glance: grows quickly near the logo, caps at a few
+         px on screen, wider than tall like a real sideways look. The
+         shorter vertical reach keeps up/down glances readable too,
+         since the hero logo sits near the top of the viewport. */
+      var mag = Math.tanh(Math.hypot(dx / 380, dy / 240)) * strength;
+      return { x: (dx / dist) * mag * 8.5, y: (dy / dist) * mag * 5.5 };
+    }
+
+    function frame(t) {
+      raf = 0;
+      var dt = lastT ? Math.min(50, t - lastT) : 16;
+      lastT = t;
+      var tg = target();
+      var k = 1 - Math.exp(-dt / 110); /* soft, alive easing toward the cursor */
+      cur.x += (tg.x - cur.x) * k;
+      cur.y += (tg.y - cur.y) * k;
+      if (Math.abs(tg.x - cur.x) < 0.02 && Math.abs(tg.y - cur.y) < 0.02) {
+        cur.x = tg.x; cur.y = tg.y;
+        draw(cur.x, cur.y);
+        lastT = 0;
+        return; /* settled: sleep until mouse or scroll wakes us */
+      }
+      draw(cur.x, cur.y);
+      raf = window.requestAnimationFrame(frame);
+    }
+    function wake() { if (!raf) raf = window.requestAnimationFrame(frame); }
+
+    window.addEventListener('pointermove', function (ev) {
+      if (ev.pointerType !== 'mouse' && ev.pointerType !== 'pen') return;
+      mouse = { x: ev.clientX, y: ev.clientY };
+      wake();
+    }, { passive: true });
+    document.addEventListener('mouseleave', function () { mouse = null; wake(); });
+    window.addEventListener('blur', function () { mouse = null; wake(); });
+    /* Only wake while the logo is still large enough to glance, or
+       the eyes are still easing back to centre. */
+    window.addEventListener('scroll', function () {
+      if (window.scrollY < metrics().travel * 0.6 || cur.x || cur.y) wake();
+    }, { passive: true });
+    if (reduced.addEventListener) reduced.addEventListener('change', wake);
+    draw(0, 0);
+  })();
+
+</script>
 
   <!-- MY WORK -->
   <section id="work">
@@ -1714,209 +1932,6 @@
 <script>
   document.body.classList.add('js');
   document.getElementById('year').textContent = new Date().getFullYear();
-
-  /* ---- Scroll-linked logo: hero center -> header top-left ----
-     One logo element throughout. The greeting block and the bottom row
-     are plain hero content: fully opaque, scrolling away naturally with
-     the page — this script never touches them. The hero is a compact
-     capped height, so My Work follows right after the bottom row with
-     no empty stretch. Only transform/opacity on two small layers change
-     per frame — no root CSS variables and no
-     fixed-attachment background to repaint. */
-  var logo = document.getElementById('logoFly');
-  var header = document.getElementById('siteHeader');
-  var hero = document.getElementById('hero');
-  var heroDecor = document.getElementById('heroDecor');
-  var heroCopy = document.getElementById('heroCopy');
-  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-  function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
-  function lerp(a, b, t) { return a + (b - a) * t; }
-  /* Ease-out, front-loaded: the logo rises and shrinks faster than the
-     greeting scrolls up beneath it, so the two never overlap — the gap
-     between the logo's bottom edge and "Hello!" only grows. */
-  function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
-
-  /* Cached: update() runs on every scroll frame and heroCopy.offsetTop
-     would force a layout each time. The geometry only changes with
-     viewport width or the webfont landing, so invalidate on those. */
-  var metricsCache = null;
-  function metrics() {
-    if (metricsCache) return metricsCache;
-    var vw = window.innerWidth;
-    var startW = Math.min(148, Math.max(112, vw * 0.15));
-    var wrapLeft = Math.max(vw <= 640 ? 18 : 22, (vw - 1180) / 2 + 22);
-    /* Anchored to the greeting itself: the logo's bottom edge sits a
-       clear gap above "Hello!" at every width, whatever height the
-       intro text wraps to. */
-    var startY = heroCopy.offsetTop - (vw <= 640 ? 20 : 26) - startW * 480 / 381 / 2;
-    metricsCache = {
-      vw: vw,
-      startX: vw / 2,
-      startY: startY,
-      endX: wrapLeft + 21,          /* center of the 42px header logo */
-      endY: 36,                     /* center of the 72px header */
-      endScale: 42 / startW,
-      /* Retimed for the taller hero and higher logo: the front-loaded
-         ease settles the logo into the header quickly enough that its
-         bottom edge always rises faster than the greeting scrolls up
-         beneath it — the gap only grows, they never overlap. */
-      travel: Math.min(300, Math.max(215, startY * 1.9))
-    };
-    return metricsCache;
-  }
-  function invalidateMetrics() { metricsCache = null; }
-
-  function place(x, y, scale) {
-    logo.style.transform =
-      'translate(-50%,-50%) translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + scale.toFixed(4) + ')';
-  }
-
-  function update() {
-    var m = metrics();
-    var p = clamp01(window.scrollY / m.travel);
-
-    /* Greeting + bottom row: untouched — they scroll with the page at
-       full opacity. Only the drafting frame fades as it scrolls away. */
-    var decorFade = clamp01(p / 0.55);
-    heroDecor.style.opacity = (1 - decorFade).toFixed(3);
-    heroDecor.style.visibility = decorFade >= 1 ? 'hidden' : 'visible';
-
-    if (reduced.matches) {
-      /* No travel: the same logo scrolls up with the hero (keeping its
-         gap above the greeting), then swaps straight into the header
-         once its center reaches the header row. */
-      var settled = window.scrollY >= Math.max(120, m.startY - m.endY);
-      if (settled) place(m.endX, m.endY, m.endScale);
-      else place(m.startX, m.startY - window.scrollY, 1);
-      header.style.setProperty('--hp', settled ? 1 : 0);
-      header.classList.toggle('interactive', settled);
-      header.classList.toggle('shown', settled);
-      return;
-    }
-
-    var e = easeOut(p);
-    place(lerp(m.startX, m.endX, e), lerp(m.startY, m.endY, e), lerp(1, m.endScale, e));
-
-    /* Nav/CTA arrive as the (front-loaded) logo nears home, keyed to the
-       eased progress so they form with it — logo, nav and CTA fully
-       opaque together, aligned in the same header row. */
-    var hp = clamp01((e - 0.82) / 0.18);
-    hp = 1 - (1 - hp) * (1 - hp);
-    header.style.setProperty('--hp', hp.toFixed(4));
-    header.classList.toggle('interactive', p > 0.92);
-    header.classList.toggle('shown', hp > 0.02);
-  }
-
-  var ticking = false;
-  function requestUpdate() {
-    if (!ticking) {
-      ticking = true;
-      window.requestAnimationFrame(function () { ticking = false; update(); });
-    }
-  }
-  window.addEventListener('scroll', requestUpdate, { passive: true });
-  window.addEventListener('resize', function () { invalidateMetrics(); requestUpdate(); });
-  window.addEventListener('load', function () { invalidateMetrics(); requestUpdate(); });
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(function () { invalidateMetrics(); requestUpdate(); });
-  }
-  if (reduced.addEventListener) reduced.addEventListener('change', update);
-  update();
-
-  /* ---- Logo eyes follow the cursor while the logo is large ----
-     The eyes are holes cut in the white face path (the two ellipse
-     subpaths below), so glancing means regenerating those subpaths
-     offset toward the cursor — the blueprint keeps showing through
-     them exactly as drawn. Tracking fades out over the first stretch
-     of scroll so the eyes are centered well before the logo reaches
-     the header, resumes back at the top, and never runs for touch
-     pointers or reduced motion. */
-  (function () {
-    var face = document.getElementById('logoFacePath');
-    if (!face || !window.matchMedia('(pointer: fine)').matches) return;
-    var EYE_L = 'M190.538 260.37C181.478 260.37 174.138 251.618 174.138 240.82C174.138 230.022 181.478 221.27 190.538 221.27C199.599 221.27 206.943 230.022 206.943 240.82C206.943 251.618 199.599 260.37 190.538 260.37Z';
-    var EYE_R = 'M316.899 264.045C308.64 264.045 301.944 255.878 301.944 245.805C301.944 235.732 308.64 227.566 316.899 227.566C325.158 227.566 331.86 235.732 331.86 245.805C331.86 255.878 325.163 264.045 316.899 264.045Z';
-    var base = face.getAttribute('d');
-    if (base.indexOf(EYE_L) < 0 || base.indexOf(EYE_R) < 0) return; /* artwork changed: leave the eyes as drawn */
-    base = base.replace(EYE_L, '').replace(EYE_R, '');
-
-    var K = 0.5523; /* cubic circle approximation, matching the drawing */
-    function eye(cx, cy, rx, ry) {
-      var kx = rx * K, ky = ry * K;
-      function n(v) { return v.toFixed(2); }
-      return 'M' + n(cx) + ' ' + n(cy + ry) +
-        'C' + n(cx - kx) + ' ' + n(cy + ry) + ' ' + n(cx - rx) + ' ' + n(cy + ky) + ' ' + n(cx - rx) + ' ' + n(cy) +
-        'C' + n(cx - rx) + ' ' + n(cy - ky) + ' ' + n(cx - kx) + ' ' + n(cy - ry) + ' ' + n(cx) + ' ' + n(cy - ry) +
-        'C' + n(cx + kx) + ' ' + n(cy - ry) + ' ' + n(cx + rx) + ' ' + n(cy - ky) + ' ' + n(cx + rx) + ' ' + n(cy) +
-        'C' + n(cx + rx) + ' ' + n(cy + ky) + ' ' + n(cx + kx) + ' ' + n(cy + ry) + ' ' + n(cx) + ' ' + n(cy + ry) + 'Z';
-    }
-    var drawnX = null, drawnY = null;
-    function draw(ox, oy) {
-      if (drawnX !== null && Math.abs(ox - drawnX) < 0.001 && Math.abs(oy - drawnY) < 0.001) return;
-      drawnX = ox; drawnY = oy;
-      face.setAttribute('d', base +
-        eye(190.538 + ox, 240.82 + oy, 16.4, 19.55) +
-        eye(316.899 + ox, 245.805 + oy, 14.958, 18.24));
-    }
-
-    var mouse = null;         /* last cursor position, viewport px */
-    var cur = { x: 0, y: 0 }; /* current eye offset, logo units */
-    var raf = 0, lastT = 0;
-
-    function target() {
-      if (!mouse || reduced.matches) return { x: 0, y: 0 };
-      var p = clamp01(window.scrollY / metrics().travel);
-      var strength = 1 - clamp01(p / 0.4);
-      strength = strength * strength * (3 - 2 * strength); /* smoothstep */
-      if (strength <= 0) return { x: 0, y: 0 };
-      var r = logo.getBoundingClientRect();
-      var dx = mouse.x - (r.left + r.width / 2);
-      var dy = mouse.y - (r.top + r.height / 2);
-      var dist = Math.hypot(dx, dy);
-      if (dist < 1) return { x: 0, y: 0 };
-      /* Saturating glance: grows quickly near the logo, caps at a few
-         px on screen, wider than tall like a real sideways look. The
-         shorter vertical reach keeps up/down glances readable too,
-         since the hero logo sits near the top of the viewport. */
-      var mag = Math.tanh(Math.hypot(dx / 380, dy / 240)) * strength;
-      return { x: (dx / dist) * mag * 8.5, y: (dy / dist) * mag * 5.5 };
-    }
-
-    function frame(t) {
-      raf = 0;
-      var dt = lastT ? Math.min(50, t - lastT) : 16;
-      lastT = t;
-      var tg = target();
-      var k = 1 - Math.exp(-dt / 110); /* soft, alive easing toward the cursor */
-      cur.x += (tg.x - cur.x) * k;
-      cur.y += (tg.y - cur.y) * k;
-      if (Math.abs(tg.x - cur.x) < 0.02 && Math.abs(tg.y - cur.y) < 0.02) {
-        cur.x = tg.x; cur.y = tg.y;
-        draw(cur.x, cur.y);
-        lastT = 0;
-        return; /* settled: sleep until mouse or scroll wakes us */
-      }
-      draw(cur.x, cur.y);
-      raf = window.requestAnimationFrame(frame);
-    }
-    function wake() { if (!raf) raf = window.requestAnimationFrame(frame); }
-
-    window.addEventListener('pointermove', function (ev) {
-      if (ev.pointerType !== 'mouse' && ev.pointerType !== 'pen') return;
-      mouse = { x: ev.clientX, y: ev.clientY };
-      wake();
-    }, { passive: true });
-    document.addEventListener('mouseleave', function () { mouse = null; wake(); });
-    window.addEventListener('blur', function () { mouse = null; wake(); });
-    /* Only wake while the logo is still large enough to glance, or
-       the eyes are still easing back to centre. */
-    window.addEventListener('scroll', function () {
-      if (window.scrollY < metrics().travel * 0.6 || cur.x || cur.y) wake();
-    }, { passive: true });
-    if (reduced.addEventListener) reduced.addEventListener('change', wake);
-    draw(0, 0);
-  })();
 
   /* ---- OurBride phone: the user scrolls the app content themselves ----
      Wheel and touch swipe scroll natively (overscroll-behavior:contain
